@@ -20,6 +20,7 @@ app.get('/', (req, res) => {
 });
 
 app.get(RUTA_VERIFICADA, (req, res) => {
+  console.log('REFERER REAL:', req.get('Referer') || '(vacío)');
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
 });
 
