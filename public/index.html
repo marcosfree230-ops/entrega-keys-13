@@ -38,25 +38,6 @@
       color: #58a6ff;
       word-break: break-all;
     }
-    .caja-contador {
-      background: #1f242c;
-      border: 1px solid #d29922;
-      border-radius: 10px;
-      padding: 12px;
-      margin-top: 16px;
-    }
-    .caja-contador span {
-      display: block;
-      font-size: 0.85rem;
-      color: #8b949e;
-      margin-bottom: 4px;
-    }
-    .reloj {
-      font-size: 1.45rem;
-      font-weight: bold;
-      color: #e3b341;
-      letter-spacing: 1px;
-    }
     button {
       width: 100%;
       padding: 12px;
@@ -73,51 +54,12 @@
 </head>
 <body>
   <div class="contenedor" id="app">
-    <h2>Verificando acceso...</h2>
+    <h2>Obteniendo tu key...</h2>
     <p>Por favor espera un momento.</p>
   </div>
 
   <script>
     const app = document.getElementById('app');
-    const rutaActual = window.location.pathname;
-    const RUTA_VALIDA = '/k13-acceso-seguro';
-    const STORAGE_KEY = 'dispensador_entrega_keys_13_24h';
-
-    function formatearTiempo(ms) {
-      const totalSeg = Math.max(0, Math.floor(ms / 1000));
-      const horas = String(Math.floor(totalSeg / 3600)).padStart(2, '0');
-      const mins = String(Math.floor((totalSeg % 3600) / 60)).padStart(2, '0');
-      const segs = String(totalSeg % 60).padStart(2, '0');
-      return `${horas}:${mins}:${segs}`;
-    }
-
-    function mostrarKeyYContador(key, expiraEn) {
-      app.innerHTML = `
-        <h2>¡Tu Key está lista!</h2>
-        <p>Solo puedes generar 1 key cada 24 horas:</p>
-        <div class="caja-key" id="textoKey">${key}</div>
-        <button onclick="copiarKey()">Copiar Key</button>
-        <div class="caja-contador">
-          <span>Próxima key disponible en:</span>
-          <div class="reloj" id="reloj">${formatearTiempo(expiraEn - Date.now())}</div>
-        </div>
-      `;
-
-      const intervalo = setInterval(() => {
-        const restante = expiraEn - Date.now();
-        const relojEl = document.getElementById('reloj');
-        if (!relojEl) return clearInterval(intervalo);
-
-        if (restante <= 0) {
-          clearInterval(intervalo);
-          localStorage.removeItem(STORAGE_KEY);
-          relojEl.textContent = '00:00:00';
-          relojEl.style.color = '#3fb950';
-        } else {
-          relojEl.textContent = formatearTiempo(restante);
-        }
-      }, 1000);
-    }
 
     function copiarKey() {
       const texto = document.getElementById('textoKey').innerText;
@@ -125,45 +67,33 @@
       alert('Key copiada: ' + texto);
     }
 
-    if (rutaActual !== RUTA_VALIDA) {
-      app.innerHTML = `
-        <h2 class="error">Acceso Denegado</h2>
-        <p>Debes completar los anuncios del acortador primero para obtener tu key.</p>
-      `;
-    } else {
-      const guardado = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-      if (guardado && guardado.expiraEn > Date.now() && guardado.key) {
-        mostrarKeyYContador(guardado.key, guardado.expiraEn);
-      } else {
-        fetch('/api/obtener-key')
-          .then(res => res.json())
-          .then(data => {
-            if (data.sinKeys) {
-              app.innerHTML = `
-                <h2 class="error">Keys agotadas</h2>
-                <p>Ya no quedan keys disponibles por el momento. Intenta más tarde.</p>
-              `;
-            } else if (data.key && data.expiraEn) {
-              localStorage.setItem(STORAGE_KEY, JSON.stringify({
-                key: data.key,
-                expiraEn: data.expiraEn
-              }));
-              mostrarKeyYContador(data.key, data.expiraEn);
-            } else {
-              app.innerHTML = `
-                <h2 class="error">Error</h2>
-                <p>${data.error || 'No se pudo generar la key.'}</p>
-              `;
-            }
-          })
-          .catch(() => {
-            app.innerHTML = `
-              <h2 class="error">Error de conexión</h2>
-              <p>Recarga la página para intentarlo de nuevo.</p>
-            `;
-          });
-      }
-    }
+    fetch('/api/obtener-key')
+      .then(res => res.json())
+      .then(data => {
+        if (data.sinKeys) {
+          app.innerHTML = `
+            <h2 class="error">Keys agotadas</h2>
+            <p>Ya no quedan keys disponibles por el momento. Intenta más tarde.</p>
+          `;
+        } else if (data.key) {
+          app.innerHTML = `
+            <h2>¡Tu Key está lista!</h2>
+            <div class="caja-key" id="textoKey">${data.key}</div>
+            <button onclick="copiarKey()">Copiar Key</button>
+          `;
+        } else {
+          app.innerHTML = `
+            <h2 class="error">Error</h2>
+            <p>${data.error || 'No se pudo generar la key.'}</p>
+          `;
+        }
+      })
+      .catch(() => {
+        app.innerHTML = `
+          <h2 class="error">Error de conexión</h2>
+          <p>Recarga la página para intentarlo de nuevo.</p>
+        `;
+      });
   </script>
 </body>
 </html>
