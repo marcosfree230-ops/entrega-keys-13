@@ -80,7 +80,7 @@
   <script>
     const app = document.getElementById('app');
     const rutaActual = window.location.pathname;
-    const RUTA_VALIDA = '/verificado-prod13';
+    const RUTA_VALIDA = '/k13-acceso-seguro';
     const STORAGE_KEY = 'dispensador_entrega_keys_13_24h';
 
     function formatearTiempo(ms) {
@@ -128,7 +128,7 @@
     if (rutaActual !== RUTA_VALIDA) {
       app.innerHTML = `
         <h2 class="error">Acceso Denegado</h2>
-        <p>Debes completar el acortador primero para obtener tu key.</p>
+        <p>Debes completar los anuncios del acortador primero para obtener tu key.</p>
       `;
     } else {
       const guardado = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
