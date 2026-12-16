@@ -1,90 +1,98 @@
 const express = require('express');
-const path = require('path');
-const axios = require('axios');
+const session = require('express-session');
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+app.use(express.json());
+app.use(express.static('public'));
 
-app.set('trust proxy', true);
+app.use(session({
+    secret: 'clave-secreta-producto-trece-2026',
+    resave: false,
+    saveUninitialized: true,
+    cookie: { maxAge: 24 * 60 * 60 * 1000 }
+}));
 
+const GITHUB_OWNER = 'marcosfree230-ops';
+const GITHUB_REPO = 'entrega-keys-13';
+const KEYS_FILE = 'keys.json';
 const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
-const REPO_OWNER = 'marcosfree230-ops';
-const REPO_NAME = 'entrega-keys-13';
-const FILE_PATH = 'keys.json';
 
-// Ruta secreta nueva (la vieja ya no funciona)
-const RUTA_VERIFICADA = '/k13-zora-verificado';
+let bloqueado = false;
 
-app.use(express.static(path.join(__dirname, 'public')));
+async function consumirKeyDeGitHub() {
+    while (bloqueado) {
+        await new Promise(r => setTimeout(r, 150));
+    }
+    bloqueado = true;
 
-// Bloqueo para quien entre directo al dominio principal
-app.get('/', (req, res) => {
-  res.status(403).send(`
-    <!DOCTYPE html>
-    <html lang="es">
-    <head>
-      <meta charset="UTF-8" />
-      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-      <title>Acceso Denegado</title>
-      <style>
-        body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#0d1117; color:#fff; font-family:Arial,sans-serif; padding:20px; text-align:center; }
-        .caja { max-width:380px; background:#161b22; border:1px solid #30363d; border-radius:14px; padding:26px 20px; }
-        h2 { color:#f85149; margin-top:0; }
-        p { color:#8b949e; line-height:1.4; }
-      </style>
-    </head>
-    <body>
-      <div class="caja">
-        <h2>Acceso Denegado</h2>
-        <p>Debes completar los anuncios del acortador para obtener tu key.</p>
-      </div>
-    </body>
-    </html>
-  `);
+    try {
+        const url = `https://api.github.com/repos/${GITHUB_OWNER}/${GITHUB_REPO}/contents/${KEYS_FILE}`;
+        const headers = {
+            'Authorization': `Bearer ${GITHUB_TOKEN}`,
+            'Accept': 'application/vnd.github+json',
+            'User-Agent': 'entrega-keys-13-app'
+        };
+
+        const resGet = await fetch(url, { headers });
+        if (!resGet.ok) throw new Error('No se pudo leer keys.json');
+        const data = await resGet.json();
+
+        const contenidoTexto = Buffer.from(data.content, 'base64').toString('utf8');
+        let listaKeys = JSON.parse(contenidoTexto);
+
+        if (!Array.isArray(listaKeys) || listaKeys.length === 0) {
+            return null;
+        }
+
+        const keyEntregada = listaKeys.shift();
+        const nuevoContenidoBase64 = Buffer.from(JSON.stringify(listaKeys, null, 2)).toString('base64');
+
+        const resPut = await fetch(url, {
+            method: 'PUT',
+            headers: { ...headers, 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                message: `Key entregada: ${keyEntregada}`,
+                content: nuevoContenidoBase64,
+                sha: data.sha
+            })
+        });
+
+        if (!resPut.ok) throw new Error('No se pudo actualizar keys.json');
+        return keyEntregada;
+    } finally {
+        bloqueado = false;
+    }
+}
+
+app.get('/verificado-prod13', (req, res) => {
+    req.session.autorizado = true;
+    res.redirect('/');
 });
 
-// Ruta protegida que pones dentro de zoralinks.com
-app.get(RUTA_VERIFICADA, (req, res) => {
-  console.log('REFERER REAL:', req.get('Referer') || '(vacío)');
-  res.sendFile(path.join(__dirname, 'public', 'index.html'));
-});
-
-app.get('/api/obtener-key', async (req, res) => {
-  try {
-    const url = `https://api.github.com/repos/${REPO_OWNER}/${REPO_NAME}/contents/${FILE_PATH}`;
-    const headers = {
-      Authorization: `token ${GITHUB_TOKEN}`,
-      Accept: 'application/vnd.github.v3+json'
-    };
-
-    const respuesta = await axios.get(url, { headers });
-    const sha = respuesta.data.sha;
-    const contenido = Buffer.from(respuesta.data.content, 'base64').toString('utf8');
-    const keys = JSON.parse(contenido);
-
-    if (!Array.isArray(keys) || keys.length === 0) {
-      return res.json({ sinKeys: true });
+app.post('/api/get-key', async (req, res) => {
+    if (req.session.assignedKey) {
+        return res.json({ key: req.session.assignedKey });
     }
 
-    const keyEntregada = keys.shift();
+    if (!req.session.autorizado) {
+        return res.status(403).json({
+            key: null,
+            error: '⚠️ Acceso directo denegado. Debes completar los anuncios primero.'
+        });
+    }
 
-    await axios.put(
-      url,
-      {
-        message: 'Key entregada y eliminada',
-        content: Buffer.from(JSON.stringify(keys, null, 2)).toString('base64'),
-        sha
-      },
-      { headers }
-    );
-
-    res.json({ key: keyEntregada });
-  } catch (err) {
-    console.error('Error en GitHub:', err.message);
-    res.status(500).json({ error: 'Error al obtener la key.' });
-  }
+    try {
+        const nuevaKey = await consumirKeyDeGitHub();
+        if (!nuevaKey) {
+            return res.json({ key: null, error: 'Sin stock disponible por ahora.' });
+        }
+        req.session.assignedKey = nuevaKey;
+        res.json({ key: nuevaKey });
+    } catch (err) {
+        console.error(err);
+        res.status(500).json({ key: null, error: 'Error al obtener la key, recarga la página.' });
+    }
 });
 
-app.listen(PORT, () => {
-  console.log(`Servidor entrega-keys-13 corriendo en puerto ${PORT}`);
-});
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log(`Servidor activo en puerto ${PORT}`));
