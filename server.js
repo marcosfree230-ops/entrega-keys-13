@@ -11,12 +11,10 @@ const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO_OWNER = 'marcosfree230-ops';
 const REPO_NAME = 'entrega-keys-13';
 const FILE_PATH = 'keys.json';
-const RUTA_VERIFICADA = '/k13-acceso-seguro';
 
-// Reemplaza por el dominio real de tu acortador (sin https:// ni www.)
-const DOMINIOS_PERMITIDOS = [
-  'tu-acortador.com'
-];
+// Nueva ruta y clave secreta para bloquear el enlace viejo
+const RUTA_VERIFICADA = '/k13-acceso-seguro';
+const CLAVE_ACORTADOR = 's8bp2026';
 
 const TIEMPO_ESPERA_MS = 24 * 60 * 60 * 1000; // 24 horas
 const registroUsuarios = new Map();
@@ -53,10 +51,8 @@ app.get('/', (req, res) => {
 });
 
 app.get(RUTA_VERIFICADA, (req, res) => {
-  const referer = req.get('Referer') || '';
-  const vieneDeAcortador = DOMINIOS_PERMITIDOS.some(dominio => referer.includes(dominio));
-
-  if (!vieneDeAcortador) {
+  // Verifica la clave secreta en la URL (?acceso=s8bp2026) en lugar del Referer
+  if (req.query.acceso !== CLAVE_ACORTADOR) {
     return res.status(403).send(paginaDenegada());
   }
 
@@ -64,11 +60,6 @@ app.get(RUTA_VERIFICADA, (req, res) => {
 });
 
 app.get('/api/obtener-key', async (req, res) => {
-  const referer = req.get('Referer') || '';
-  if (!referer.includes(RUTA_VERIFICADA)) {
-    return res.status(403).json({ error: 'Acceso no autorizado. Completa los anuncios del acortador primero.' });
-  }
-
   const ipUsuario = req.ip;
   const ahora = Date.now();
 
