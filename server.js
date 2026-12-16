@@ -11,13 +11,11 @@ const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO_OWNER = 'marcosfree230-ops';
 const REPO_NAME = 'entrega-keys-13';
 const FILE_PATH = 'keys.json';
-
-// Nueva ruta y clave secreta para bloquear el enlace viejo
 const RUTA_VERIFICADA = '/k13-acceso-seguro';
-const CLAVE_ACORTADOR = 's8bp2026';
 
-const TIEMPO_ESPERA_MS = 24 * 60 * 60 * 1000; // 24 horas
-const registroUsuarios = new Map();
+const DOMINIOS_PERMITIDOS = [
+  'zoralinks.com'
+];
 
 function paginaDenegada() {
   return `
@@ -51,8 +49,11 @@ app.get('/', (req, res) => {
 });
 
 app.get(RUTA_VERIFICADA, (req, res) => {
-  // Verifica la clave secreta en la URL (?acceso=s8bp2026) en lugar del Referer
-  if (req.query.acceso !== CLAVE_ACORTADOR) {
+  const referer = (req.get('Referer') || '').toLowerCase();
+  const vieneDeAcortador = DOMINIOS_PERMITIDOS.some(dominio => referer.includes(dominio));
+
+  if (!vieneDeAcortador) {
+    console.log('Acceso bloqueado. Referer recibido:', referer || '(vacío)');
     return res.status(403).send(paginaDenegada());
   }
 
@@ -60,22 +61,9 @@ app.get(RUTA_VERIFICADA, (req, res) => {
 });
 
 app.get('/api/obtener-key', async (req, res) => {
-  const ipUsuario = req.ip;
-  const ahora = Date.now();
-
-  for (const [ip, datos] of registroUsuarios.entries()) {
-    if (datos.expiraEn <= ahora) registroUsuarios.delete(ip);
-  }
-
-  if (registroUsuarios.has(ipUsuario)) {
-    const registro = registroUsuarios.get(ipUsuario);
-    if (registro.expiraEn > ahora) {
-      return res.json({
-        key: registro.key,
-        expiraEn: registro.expiraEn,
-        yaGenerada: true
-      });
-    }
+  const referer = (req.get('Referer') || '').toLowerCase();
+  if (!referer.includes(RUTA_VERIFICADA)) {
+    return res.status(403).json({ error: 'Acceso no autorizado. Completa los anuncios primero.' });
   }
 
   try {
@@ -106,14 +94,7 @@ app.get('/api/obtener-key', async (req, res) => {
       { headers }
     );
 
-    const expiraEn = ahora + TIEMPO_ESPERA_MS;
-    registroUsuarios.set(ipUsuario, { key: keyEntregada, expiraEn });
-
-    res.json({
-      key: keyEntregada,
-      expiraEn,
-      yaGenerada: false
-    });
+    res.json({ key: keyEntregada });
   } catch (err) {
     console.error('Error en GitHub:', err.message);
     res.status(500).json({ error: 'Error al obtener la key.' });
