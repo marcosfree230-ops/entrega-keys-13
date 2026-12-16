@@ -64,7 +64,7 @@ async function consumirKeyDeGitHub() {
     }
 }
 
-app.get('/verificado-prod13', (req, res) => {
+app.get('/k13-acceso-seguro', (req, res) => {
     req.session.autorizado = true;
     res.redirect('/');
 });
