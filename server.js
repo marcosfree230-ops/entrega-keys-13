@@ -11,14 +11,39 @@ const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
 const REPO_OWNER = 'marcosfree230-ops';
 const REPO_NAME = 'entrega-keys-13';
 const FILE_PATH = 'keys.json';
-const RUTA_VERIFICADA = '/verificado-prod13';
+
+// Ruta secreta nueva (la vieja ya no funciona)
+const RUTA_VERIFICADA = '/k13-zora-verificado';
 
 app.use(express.static(path.join(__dirname, 'public')));
 
+// Bloqueo para quien entre directo al dominio principal
 app.get('/', (req, res) => {
-  res.status(403).send('Acceso Denegado');
+  res.status(403).send(`
+    <!DOCTYPE html>
+    <html lang="es">
+    <head>
+      <meta charset="UTF-8" />
+      <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+      <title>Acceso Denegado</title>
+      <style>
+        body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; background:#0d1117; color:#fff; font-family:Arial,sans-serif; padding:20px; text-align:center; }
+        .caja { max-width:380px; background:#161b22; border:1px solid #30363d; border-radius:14px; padding:26px 20px; }
+        h2 { color:#f85149; margin-top:0; }
+        p { color:#8b949e; line-height:1.4; }
+      </style>
+    </head>
+    <body>
+      <div class="caja">
+        <h2>Acceso Denegado</h2>
+        <p>Debes completar los anuncios del acortador para obtener tu key.</p>
+      </div>
+    </body>
+    </html>
+  `);
 });
 
+// Ruta protegida que pones dentro de zoralinks.com
 app.get(RUTA_VERIFICADA, (req, res) => {
   console.log('REFERER REAL:', req.get('Referer') || '(vacío)');
   res.sendFile(path.join(__dirname, 'public', 'index.html'));
