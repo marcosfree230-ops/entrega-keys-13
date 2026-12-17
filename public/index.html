@@ -67,15 +67,10 @@
       alert('Key copiada: ' + texto);
     }
 
-    fetch('/api/obtener-key')
+    fetch('/api/get-key', { method: 'POST' })
       .then(res => res.json())
       .then(data => {
-        if (data.sinKeys) {
-          app.innerHTML = `
-            <h2 class="error">Keys agotadas</h2>
-            <p>Ya no quedan keys disponibles por el momento. Intenta más tarde.</p>
-          `;
-        } else if (data.key) {
+        if (data.key) {
           app.innerHTML = `
             <h2>¡Tu Key está lista!</h2>
             <div class="caja-key" id="textoKey">${data.key}</div>
@@ -83,7 +78,7 @@
           `;
         } else {
           app.innerHTML = `
-            <h2 class="error">Error</h2>
+            <h2 class="error">Acceso denegado</h2>
             <p>${data.error || 'No se pudo generar la key.'}</p>
           `;
         }
